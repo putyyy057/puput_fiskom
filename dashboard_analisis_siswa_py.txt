@@ -1,0 +1,149 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+# ==================================================
+# KONFIGURASI HALAMAN
+# ==================================================
+st.set_page_config(page_title="Dashboard Analisis Siswa", layout="wide")
+
+st.title("📊 Dashboard Analisis Hasil Kuesioner Siswa")
+st.markdown("Simulasi 50 responden dengan 20 butir soal")
+
+# ==================================================
+# LOAD DATA
+# ==================================================
+uploaded_file = st.file_uploader("Upload file Excel", type=["xlsx"])
+
+if uploaded_file is not None:
+
+    df = pd.read_excel(uploaded_file)
+
+    # Ambil hanya kolom numerik (20 soal)
+    data = df.select_dtypes(include=np.number)
+
+    st.success(f"Data berhasil dimuat — {len(df)} responden")
+
+    # ==================================================
+    # KPI UTAMA
+    # ==================================================
+    st.header("📈 Statistik Umum")
+
+    mean_total = data.values.mean()
+    skor_maks = 5
+
+    indeks = (mean_total / skor_maks) * 100
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("👥 Jumlah Siswa", len(df))
+    col2.metric("📝 Jumlah Soal", data.shape[1])
+    col3.metric("⭐ Indeks Kepuasan", f"{indeks:.2f}%")
+
+    st.divider()
+
+    # ==================================================
+    # RATA-RATA PER SOAL
+    # ==================================================
+    st.header("📊 Rata-rata Skor Tiap Soal")
+
+    mean_per_soal = data.mean()
+
+    fig1, ax1 = plt.subplots(figsize=(10,4))
+    ax1.bar(mean_per_soal.index, mean_per_soal.values)
+    ax1.set_ylim(0,5)
+    ax1.set_ylabel("Rata-rata Skor")
+    ax1.set_title("Rata-rata Tiap Butir Soal")
+    ax1.tick_params(axis='x', rotation=45)
+
+    st.pyplot(fig1)
+
+    st.info(f"Soal dengan skor tertinggi: {mean_per_soal.idxmax()}")
+    st.warning(f"Soal dengan skor terendah: {mean_per_soal.idxmin()}")
+
+    st.divider()
+
+    # ==================================================
+    # DISTRIBUSI NILAI
+    # ==================================================
+    st.header("📉 Distribusi Skor Keseluruhan")
+
+    fig2, ax2 = plt.subplots()
+    ax2.hist(data.values.flatten(), bins=5)
+    ax2.set_title("Distribusi Skor")
+    ax2.set_xlabel("Skor")
+    ax2.set_ylabel("Frekuensi")
+
+    st.pyplot(fig2)
+
+    st.divider()
+
+    # ==================================================
+    # HEATMAP KORELASI
+    # ==================================================
+    st.header("🔗 Korelasi Antar Soal")
+
+    corr = data.corr()
+
+    fig3, ax3 = plt.subplots(figsize=(8,6))
+    im = ax3.imshow(corr, cmap="coolwarm", vmin=-1, vmax=1)
+    plt.colorbar(im)
+
+    ax3.set_xticks(range(len(corr.columns)))
+    ax3.set_yticks(range(len(corr.columns)))
+    ax3.set_xticklabels(corr.columns, rotation=90)
+    ax3.set_yticklabels(corr.columns)
+
+    ax3.set_title("Heatmap Korelasi")
+
+    st.pyplot(fig3)
+
+    st.divider()
+
+    # ==================================================
+    # SEGMENTASI SISWA (CLUSTER)
+    # ==================================================
+    st.header("👥 Segmentasi Siswa (Clustering)")
+
+    scaler = StandardScaler()
+    scaled = scaler.fit_transform(data)
+
+    kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
+    cluster = kmeans.fit_predict(scaled)
+
+    df_cluster = data.copy()
+    df_cluster["Cluster"] = cluster
+
+    cluster_mean = df_cluster.groupby("Cluster").mean()
+
+    st.subheader("Rata-rata tiap cluster")
+    st.dataframe(cluster_mean)
+
+    # Radar Chart
+    labels = data.columns.tolist()
+    angles = np.linspace(0, 2*np.pi, len(labels), endpoint=False).tolist()
+    angles += angles[:1]
+
+    fig4 = plt.figure(figsize=(6,6))
+    ax4 = plt.subplot(polar=True)
+
+    for i, row in cluster_mean.iterrows():
+        values = row.tolist()
+        values += values[:1]
+        ax4.plot(angles, values, label=f"Cluster {i}")
+        ax4.fill(angles, values, alpha=0.1)
+
+    ax4.set_thetagrids(np.degrees(angles[:-1]), labels)
+    ax4.set_ylim(0,5)
+    ax4.set_title("Profil Cluster Siswa")
+    ax4.legend()
+
+    st.pyplot(fig4)
+
+    st.success("Analisis selesai ✅")
+
+else:
+    st.info("Silakan upload file Excel terlebih dahulu")
